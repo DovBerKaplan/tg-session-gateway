@@ -319,7 +319,15 @@ func serializeInlineButton(btn tg.KeyboardInlineButton) map[string]any {
 	case *tg.InlineButtonTypeURL:
 		out["url"] = t.URL
 	case *tg.InlineButtonTypeCallback:
+		// callback_data is the Pyrogram string view (lossy for non-UTF-8
+		// bytes); callback_data_b64 is exact — press with it
 		out["callback_data"] = string(t.Data)
+		out["callback_data_b64"] = base64.StdEncoding.EncodeToString(t.Data)
+		if t.RequiresPassword {
+			out["requires_password"] = true
+		}
+	case *tg.InlineButtonTypeGame:
+		out["callback_game"] = map[string]any{}
 	case *tg.InlineButtonTypeWebView:
 		out["web_app"] = mapOf("url", t.URL)
 	case *tg.InlineButtonTypeSwitchInline:
