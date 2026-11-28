@@ -6,6 +6,27 @@ adherence to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- **MTProto plane — bot-UI surface for user sessions**:
+  `POST /v1/sessions/{alias}/callback` (`request_callback_answer`,
+  messages.getBotCallbackAnswer — base64 callback bytes or the game
+  flag; BOT_RESPONSE_TIMEOUT is reported as `answered=false,
+  timeout=true`, not an error), `POST …/inline/query`
+  (`get_inline_bot_results` — query_id as a string, results with
+  send_message text/entities/markup and the media kind, next_offset,
+  cache_time) and `POST …/inline/send` (`send_inline_bot_result`).
+  The REST paths alias the method names, so allowlist, E4 pause,
+  lanes and the rate guard apply as for every facade call; bot
+  sessions get a clear error without a round-trip.
+- Inline-keyboard buttons in updates and history carry
+  `callback_data_b64` (exact bytes — `callback_data` is lossy for
+  non-UTF-8 data), `requires_password`, and `callback_game`.
+
+### Changed
+- `resolve_username` fills the peer cache with the resolved user's
+  access hash, so a DM or button press right after it has the hash
+  even when the peer cache was cold.
+
 ## [0.1.1] — 2026-11-10
 
 Security patch. Zero behavior changes — the gateway code is identical

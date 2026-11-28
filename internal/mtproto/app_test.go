@@ -49,6 +49,11 @@ type fakeMTClient struct {
 	sentDocs     []DocRef   // scanner-surface: send_media document refs
 	readAcks     [][2]int64 // scanner-surface: send_read_acknowledge
 	seededPeers  []PeerSeed // scanner-surface: seed_peers
+
+	callbacks       []CallbackParams    // bot-UI: request_callback_answer
+	callbackTimeout bool                // bot-UI: answer as BOT_RESPONSE_TIMEOUT
+	inlineQueries   []InlineQueryParams // bot-UI: get_inline_bot_results
+	inlineSends     []InlineSendParams  // bot-UI: send_inline_bot_result
 }
 
 type sentRec struct {

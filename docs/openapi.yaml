@@ -7,7 +7,8 @@ info:
     Telegram Bot API envelope ({"ok":true,"result":...}) — only the
     gateway-specific surface is listed here; every non-gateway-owned
     Bot API method is proxied verbatim. The MTProto plane is the
-    sidecar facade (19 core methods + 15 scanner methods; unknown → 501 with the list).
+    sidecar facade (19 core methods + 15 scanner methods + 3 bot-UI methods
+    for user sessions; unknown → 501 with the list).
 servers:
   - url: http://tggw:8080
     description: main listener (both planes)
@@ -38,6 +39,46 @@ components:
       properties:
         update_id: {type: integer}
       additionalProperties: true   # full Telegram Update shape, verbatim
+    CallbackAnswer:
+      type: object
+      description: messages.botCallbackAnswer as the pressing user sees it
+      properties:
+        answered: {type: boolean, description: false only on BOT_RESPONSE_TIMEOUT}
+        timeout: {type: boolean, description: the bot did not answer in time (not an error)}
+        message: {type: string, description: toast / alert text}
+        alert: {type: boolean}
+        has_url: {type: boolean}
+        url: {type: string}
+        native_ui: {type: boolean}
+        cache_time: {type: integer}
+    InlineResults:
+      type: object
+      properties:
+        query_id: {type: string, description: int64 as a string (pass it back to /inline/send)}
+        gallery: {type: boolean}
+        next_offset: {type: string}
+        cache_time: {type: integer}
+        switch_pm: {type: object, properties: {text: {type: string}, start_param: {type: string}}}
+        results:
+          type: array
+          items:
+            type: object
+            properties:
+              id: {type: string}
+              type: {type: string, description: article, photo, video, ...}
+              title: {type: string}
+              description: {type: string}
+              url: {type: string}
+              thumb: {type: boolean, description: a thumbnail is attached}
+              media: {type: string, description: "attached media kind: photo, video, audio, voice, sticker, animation, document, web; absent for a plain article"}
+              mime_type: {type: string}
+              send_message:
+                type: object
+                description: >
+                  the message the result sends — "_" (BotInlineMessageText,
+                  BotInlineMessageMediaAuto, ...), message, entities and
+                  reply_markup in the same shape as updates' Message dicts
+                additionalProperties: true
 
 security:
   - appSecret: []
@@ -157,7 +198,10 @@ paths:
         copy_message, get_me; get_history, get_messages, get_dialogs,
         get_entity, get_full_channel, get_participant, get_participants,
         send_media, create_channel, edit_channel, delete_channel,
-        edit_admin, join_channel, leave_channel, send_read_acknowledge).
+        edit_admin, join_channel, leave_channel, send_read_acknowledge;
+        bot-UI, user sessions only: request_callback_answer,
+        get_inline_bot_results, send_inline_bot_result — also served at
+        /callback, /inline/query and /inline/send).
         Unknown methods answer 501 with the list.
       security: [{appSecret: []}]
       parameters:
@@ -171,6 +215,104 @@ paths:
         429: {description: rate guard}
         501: {description: method outside the allowlist}
         502: {description: upstream error}
+  /v1/sessions/{alias}/callback:
+    post:
+      summary: >
+        Press an inline button (messages.getBotCallbackAnswer) — USER
+        sessions only; a bot session answers 500 with a clear error.
+        Same pipeline as the request_callback_answer method (client
+        allowlist, E4 send pause, interactive lane, per-chat write
+        bucket). Take the bytes from the button's callback_data_b64 in
+        updates/get_history. The bot not answering in time
+        (BOT_RESPONSE_TIMEOUT) is NOT an error: 200 with
+        answered=false, timeout=true — the press was delivered and the
+        bot may still edit or reply.
+      security: [{appSecret: []}, {clientToken: []}]
+      parameters: [{name: alias, in: path, required: true, schema: {type: string}}]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [message_id]
+              properties:
+                chat_id: {type: integer, description: chat holding the keyboard (Bot API convention; channel_id for a bare channel id)}
+                message_id: {type: integer}
+                data: {type: string, format: byte, description: callback data bytes, standard base64}
+                callback_data: {type: string, description: UTF-8 convenience form of data (lossy for binary data)}
+                game: {type: boolean, description: press a callback_game button (no data)}
+      responses:
+        200:
+          description: envelope; result is the bot's answer
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - {$ref: '#/components/schemas/Envelope'}
+                  - properties: {result: {$ref: '#/components/schemas/CallbackAnswer'}}
+        403: {description: method not in the client allowlist}
+        423: {description: sending paused (E4)}
+        429: {description: rate guard / FLOOD_WAIT (parameters.retry_after)}
+        500: {description: bad input or Telegram error (e.g. DATA_INVALID, MESSAGE_ID_INVALID)}
+  /v1/sessions/{alias}/inline/query:
+    post:
+      summary: >
+        Run an inline query against a bot (messages.getInlineBotResults)
+        — USER sessions only. Read-classified: in the readonly group and
+        allowed under the E4 send pause. Same as get_inline_bot_results.
+      security: [{appSecret: []}, {clientToken: []}]
+      parameters: [{name: alias, in: path, required: true, schema: {type: string}}]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                bot: {type: string, description: "@username (resolved; access hash cached)"}
+                bot_id: {type: integer, description: alternative to bot — needs the bot in the peer cache}
+                chat_id: {type: integer, description: the chat the query is typed in}
+                query: {type: string}
+                offset: {type: string, description: next_offset of the previous page}
+      responses:
+        200:
+          description: envelope; result is one results page
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - {$ref: '#/components/schemas/Envelope'}
+                  - properties: {result: {$ref: '#/components/schemas/InlineResults'}}
+        403: {description: method not in the client allowlist}
+        429: {description: rate guard / FLOOD_WAIT}
+        500: {description: bad input or Telegram error (e.g. BOT_INLINE_DISABLED)}
+  /v1/sessions/{alias}/inline/send:
+    post:
+      summary: >
+        Send a chosen inline result into a chat
+        (messages.sendInlineBotResult) — USER sessions only. Same as
+        send_inline_bot_result. query_id must be the STRING the query
+        returned; a JSON number past 2^53 is refused (it would round).
+      security: [{appSecret: []}, {clientToken: []}]
+      parameters: [{name: alias, in: path, required: true, schema: {type: string}}]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [query_id, result_id]
+              properties:
+                chat_id: {type: integer}
+                query_id: {type: string}
+                result_id: {type: string}
+                reply_to_message_id: {type: integer}
+                disable_notification: {type: boolean}
+                hide_via: {type: boolean}
+      responses:
+        200: {description: 'envelope; result is {id, chat_id} of the sent message'}
+        403: {description: method not in the client allowlist}
+        423: {description: sending paused (E4)}
+        429: {description: rate guard / FLOOD_WAIT}
+        500: {description: bad input or Telegram error (e.g. QUERY_ID_INVALID, RESULT_ID_INVALID)}
   /v1/sessions/{alias}/getUpdates:
     post:
       summary: Pull updates from the durable MTProto queue (offset ack)

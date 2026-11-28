@@ -48,6 +48,8 @@ type gotdClient struct {
 	// scanFake overrides the scan-surface RPC layer in tests (nil in
 	// production: g.scan() returns the real raw client).
 	scanFake scanAPI
+	// botUIFake overrides the bot-UI RPC layer in tests (gotd_botui.go).
+	botUIFake botUIAPI
 
 	client        *telegram.Client
 	raw           *tg.Client
@@ -858,6 +860,9 @@ func (g *gotdClient) ResolveUsername(ctx context.Context, username string) (int6
 	if err != nil {
 		return 0, err
 	}
+	// fill the peer cache: a DM to (or a button press on) the resolved
+	// user needs its access hash
+	g.cacheResponse(resp.Chats, resp.Users)
 	if len(resp.Users) > 0 {
 		if u, ok := resp.Users[0].(*tg.User); ok {
 			return u.ID, nil
