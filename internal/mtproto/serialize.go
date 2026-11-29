@@ -230,9 +230,16 @@ func SerializeMedia(m tg.MessageMediaClass) map[string]any {
 				sizes = append(sizes, mapOf("_", "PhotoSize", "w", int64(psz.W), "h", int64(psz.H), "size", int64(psz.Size)))
 			}
 		}
-		return mapOf("_", "MessageMediaPhoto", "photo", mapOf(
+		ph := mapOf(
 			"_", "Photo", "id", int64(photo.ID), "sizes", sizes,
-			"file_id", formatFileRef("photo", photo.ID)))
+			"file_id", formatFileRef("photo", photo.ID),
+			"dc_id", int64(photo.DCID), "access_hash", photo.AccessHash,
+			"file_reference", base64.StdEncoding.EncodeToString(photo.FileReference))
+		if t := largestPhotoSize(photo.Sizes); t != "" {
+			ph["bot_file_id"] = BotFileID("photo", photo.DCID, photo.ID, photo.AccessHash, photo.FileReference, t)
+			ph["file_unique_id"] = BotFileUniqueID(photo.ID)
+		}
+		return mapOf("_", "MessageMediaPhoto", "photo", ph)
 	case *tg.MessageMediaDocument:
 		doc, ok := media.Document.(*tg.Document)
 		if !ok {
@@ -247,12 +254,17 @@ func SerializeMedia(m tg.MessageMediaClass) map[string]any {
 			"file_reference": base64.StdEncoding.EncodeToString(doc.FileReference),
 		}
 		// attributes the scanner's rules read (video/audio/duration/name)
+		kind := "document"
 		for _, attr := range doc.Attributes {
 			switch a := attr.(type) {
 			case *tg.DocumentAttributeFilename:
 				d["file_name"] = a.FileName
 			case *tg.DocumentAttributeVideo:
 				d["duration"] = a.Duration
+				d["width"], d["height"] = int64(a.W), int64(a.H)
+				if a.RoundMessage {
+					d["round_message"] = true
+				}
 				if a.SupportsStreaming {
 					d["supports_streaming"] = true
 				}
@@ -269,11 +281,74 @@ func SerializeMedia(m tg.MessageMediaClass) map[string]any {
 				}
 			}
 		}
+		// kind as Pyrogram classifies it (animated > sticker > video > audio > document):
+		// the Bot API file id type follows
+		kind = pyrogramKind(doc)
+		d["kind"] = kind
+		d["bot_file_id"] = BotFileID(kind, doc.DCID, doc.ID, doc.AccessHash, doc.FileReference, "")
+		d["file_unique_id"] = BotFileUniqueID(doc.ID)
 		return mapOf("_", "MessageMediaDocument", "document", d)
 	case *tg.MessageMediaWebPage:
 		return mapOf("_", "MessageMediaWebPage")
 	}
 	return nil
+}
+
+// pyrogramKind mirrors Pyrogram's Message._parse media classification.
+func pyrogramKind(doc *tg.Document) string {
+	var video *tg.DocumentAttributeVideo
+	var audio *tg.DocumentAttributeAudio
+	animated, sticker := false, false
+	for _, attr := range doc.Attributes {
+		switch a := attr.(type) {
+		case *tg.DocumentAttributeAnimated:
+			animated = true
+		case *tg.DocumentAttributeSticker:
+			sticker = true
+		case *tg.DocumentAttributeVideo:
+			video = a
+		case *tg.DocumentAttributeAudio:
+			audio = a
+		}
+	}
+	switch {
+	case animated:
+		return "animation"
+	case sticker:
+		return "sticker"
+	case video != nil && video.RoundMessage:
+		return "video_note"
+	case video != nil:
+		return "video"
+	case audio != nil && audio.Voice:
+		return "voice"
+	case audio != nil:
+		return "audio"
+	}
+	return "document"
+}
+
+// largestPhotoSize is the type letter of the biggest size (what Pyrogram puts in the file id).
+func largestPhotoSize(sizes []tg.PhotoSizeClass) string {
+	best, bestSize := "", -1
+	for _, sz := range sizes {
+		t, n := "", 0
+		switch p := sz.(type) {
+		case *tg.PhotoSize:
+			t, n = p.Type, p.Size
+		case *tg.PhotoSizeProgressive:
+			t = p.Type
+			for _, v := range p.Sizes {
+				n = max(n, v)
+			}
+		case *tg.PhotoCachedSize:
+			t, n = p.Type, len(p.Bytes)
+		}
+		if t != "" && n > bestSize {
+			best, bestSize = t, n
+		}
+	}
+	return best
 }
 
 func formatFileRef(kind string, id int64) string {
