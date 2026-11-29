@@ -38,17 +38,18 @@ const (
 
 // fakeMTClient stands in for the gotd client; records every touch.
 type fakeMTClient struct {
-	mu           sync.Mutex
-	connectCalls int
-	connected    bool
-	sent         []sentRec
-	sentMedia    []*MediaAttach
-	uploads      []string
-	floodOnceCh  int64 // >0: first send to this chat raises FloodWait(42)
-	flooded      bool
-	sentDocs     []DocRef   // scanner-surface: send_media document refs
-	readAcks     [][2]int64 // scanner-surface: send_read_acknowledge
-	seededPeers  []PeerSeed // scanner-surface: seed_peers
+	getMessagesFn func(chatID int64, ids []int64) ([]map[string]any, error)
+	mu            sync.Mutex
+	connectCalls  int
+	connected     bool
+	sent          []sentRec
+	sentMedia     []*MediaAttach
+	uploads       []string
+	floodOnceCh   int64 // >0: first send to this chat raises FloodWait(42)
+	flooded       bool
+	sentDocs      []DocRef   // scanner-surface: send_media document refs
+	readAcks      [][2]int64 // scanner-surface: send_read_acknowledge
+	seededPeers   []PeerSeed // scanner-surface: seed_peers
 
 	callbacks       []CallbackParams    // bot-UI: request_callback_answer
 	callbackTimeout bool                // bot-UI: answer as BOT_RESPONSE_TIMEOUT

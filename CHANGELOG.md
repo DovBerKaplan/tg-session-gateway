@@ -7,6 +7,21 @@ adherence to [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- **MTProto plane — storage-message media with a Bot API file id**:
+  `POST /v1/sessions/{alias}/messages/get` (`get_media`: `chat_id` +
+  `message_ids` ≤100 → one descriptor per id: `kind`
+  (video/document/audio/voice/animation/video_note/sticker/photo),
+  `file_id`, `file_unique_id`, `file_name`, `mime_type`, `size`,
+  `duration`, `width`, `height`, `caption`; a deleted message or one
+  without a file is `{id, empty:true}`). `file_id` is in the Bot API
+  format (byte-compatible with Pyrogram's encoder, pinned by vectors
+  from it) and is **valid only for the bot whose session read it** —
+  access_hash and file_reference are minted per account, so ask a
+  *bot* session of the same token (a member of the channel); a user
+  session's ids are rejected by the Bot API. Normal lane, read-class
+  (allowed under the E4 pause). Media dicts of every message-returning
+  method gain `bot_file_id`, `file_unique_id`, `kind` and video
+  `width`/`height` (additive; `file_id` stays the `/files` handle).
 - **MTProto plane — bot-UI surface for user sessions**:
   `POST /v1/sessions/{alias}/callback` (`request_callback_answer`,
   messages.getBotCallbackAnswer — base64 callback bytes or the game

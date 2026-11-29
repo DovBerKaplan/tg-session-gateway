@@ -164,6 +164,7 @@ var adapters = map[string]adapter{
 	// scanner surface (0.2)
 	"get_history":           adaptGetHistory,
 	"get_messages":          adaptGetMessages,
+	"get_media":             adaptGetMedia,
 	"get_dialogs":           adaptGetDialogs,
 	"get_entity":            adaptGetEntity,
 	"get_full_channel":      adaptGetFullChannel,

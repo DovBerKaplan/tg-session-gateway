@@ -143,6 +143,78 @@ func adaptGetMessages(ctx context.Context, c Client, args map[string]any) (any, 
 	return map[string]any{"messages": msgs, "count": len(msgs)}, nil
 }
 
+// adaptGetMedia is POST …/messages/get: per requested message id, the media descriptor a
+// bot needs to re-use a storage message's file (editMessageMedia, send-by-file-id).
+// file_id is in Bot API format and valid ONLY for the bot whose session read it — call it
+// on a bot session (same token as the Bot API bot), never on a user session.
+func adaptGetMedia(ctx context.Context, c Client, args map[string]any) (any, error) {
+	chatID, ok := argInt(args, "chat_id", "channel_id")
+	if !ok {
+		return nil, fmt.Errorf("chat_id required")
+	}
+	ids, ok := argIntSlice(args["message_ids"])
+	if !ok || len(ids) == 0 {
+		return nil, fmt.Errorf("message_ids required")
+	}
+	if len(ids) > 100 {
+		return nil, fmt.Errorf("at most 100 message_ids per call")
+	}
+	msgs, err := c.GetMessages(ctx, chatID, ids)
+	if err != nil {
+		return nil, err
+	}
+	byID := make(map[int64]map[string]any, len(msgs))
+	for _, m := range msgs {
+		if id, ok := anyToInt64(m["id"]); ok {
+			byID[id] = m
+		}
+	}
+	out := make([]any, 0, len(ids))
+	for _, id := range ids {
+		out = append(out, mediaDescriptor(id, byID[id]))
+	}
+	return map[string]any{"media": out, "count": len(out)}, nil
+}
+
+// mediaDescriptor flattens one serialized message; a missing/deleted message or one
+// without a file is {id, empty:true} (what Pyrogram's "truthy but empty Message" is).
+func mediaDescriptor(id int64, m map[string]any) map[string]any {
+	d := map[string]any{"id": id, "empty": true}
+	if m == nil {
+		return d
+	}
+	media, _ := m["media"].(map[string]any)
+	var file map[string]any
+	kind := ""
+	if p, ok := media["photo"].(map[string]any); ok {
+		file, kind = p, "photo"
+	} else if doc, ok := media["document"].(map[string]any); ok {
+		file = doc
+		kind, _ = doc["kind"].(string)
+		if kind == "" {
+			kind = "document"
+		}
+	}
+	if file == nil {
+		return d
+	}
+	fid, _ := file["bot_file_id"].(string)
+	if fid == "" {
+		return d
+	}
+	d["empty"] = false
+	d["kind"] = kind
+	d["file_id"] = fid
+	d["file_unique_id"] = file["file_unique_id"]
+	d["caption"], _ = m["message"].(string)
+	for _, k := range []string{"file_name", "mime_type", "size", "duration", "width", "height"} {
+		if v, ok := file[k]; ok {
+			d[k] = v
+		}
+	}
+	return d
+}
+
 func adaptGetDialogs(ctx context.Context, c Client, args map[string]any) (any, error) {
 	limit, _ := argInt(args, "limit")
 	if limit <= 0 || limit > 1000 {

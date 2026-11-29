@@ -267,6 +267,8 @@ func (a *App) publicRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /v1/sessions/{alias}/callback", a.handleNamedMethod("request_callback_answer"))
 	mux.HandleFunc("POST /v1/sessions/{alias}/inline/query", a.handleNamedMethod("get_inline_bot_results"))
 	mux.HandleFunc("POST /v1/sessions/{alias}/inline/send", a.handleNamedMethod("send_inline_bot_result"))
+	// storage-message media descriptors with a Bot API file id (bot sessions)
+	mux.HandleFunc("POST /v1/sessions/{alias}/messages/get", a.handleNamedMethod("get_media"))
 	// token is embedded mid-segment: manual parsing, like /tgapi/
 	mux.HandleFunc("POST /v1/token/", a.handleProxyByToken)
 
@@ -649,7 +651,7 @@ func isReadMethod(method string) bool {
 	switch strings.ToLower(method) {
 	case "answer_callback_query", "answer_inline_query", "get_updates", "getupdates",
 		"get_me", "get_chat", "resolve_username",
-		"get_history", "get_messages", "get_dialogs", "get_entity",
+		"get_history", "get_messages", "get_media", "get_dialogs", "get_entity",
 		"get_full_channel", "get_participant", "get_participants",
 		"get_inline_bot_results":
 		return true
