@@ -21,11 +21,12 @@
   input, select, button { font: inherit; color: inherit; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; }
   button { cursor: pointer; }
   main { padding: 16px 20px; display: grid; gap: 16px; max-width: 1400px; }
-  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; }
+  main > * { min-width: 0; } /* let wide tables scroll inside their panel, not widen the page */
+  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; }
   .tile, .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; }
   .tile .label { color: var(--muted); font-size: 12px; }
   .tile .value { font-size: 26px; font-weight: 600; font-variant-numeric: tabular-nums; }
-  .charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 12px; }
+  .charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(380px, 100%), 1fr)); gap: 12px; }
   .panel h2 { font-size: 13px; margin: 0 0 8px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .03em; }
   svg { width: 100%; height: 180px; display: block; }
   svg text { fill: var(--muted); font-size: 10px; }
@@ -37,12 +38,21 @@
   .pill { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 12px; color: #fff; background: var(--idle); }
   .pill.live { background: var(--ok); } .pill.connecting, .pill.awaiting_login { background: var(--warn); }
   .pill.error { background: var(--bad); }
-  .err { color: var(--bad); font-size: 12px; word-break: break-word; }
+  .err { color: var(--bad); font-size: 12px; word-break: break-word; min-width: 220px; }
+  td:first-child { white-space: nowrap; }
   .muted { color: var(--muted); }
   .legend { display: flex; flex-wrap: wrap; gap: 10px; font-size: 12px; color: var(--muted); margin-top: 6px; }
   .legend span::before { content: ""; display: inline-block; width: 10px; height: 3px; margin-right: 5px; vertical-align: middle; background: var(--c); }
   #banner { display: none; padding: 8px 12px; border-radius: 8px; background: color-mix(in srgb, var(--bad) 15%, transparent); color: var(--bad); }
   .scroll { overflow-x: auto; }
+  @media (max-width: 640px) {
+    header { padding: 10px 12px; gap: 8px; }
+    header input { width: 100%; }
+    header label:first-of-type { flex: 1 1 100%; display: flex; gap: 6px; align-items: center; }
+    main { padding: 12px; gap: 12px; }
+    .tile .value { font-size: 22px; }
+    th, td { padding: 6px 5px; }
+  }
 </style>
 </head>
 <body>
