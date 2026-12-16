@@ -75,9 +75,13 @@ paths:
         400: {description: invalid}
   /admin/status:
     get:
-      summary: All bots, states, queue stats
+      summary: All bots, states, queue stats, active flood waits (buckets.flood_waits)
       security: [{adminSecret: []}]
       responses: {200: {description: status}}
+  /admin/dashboard:
+    get:
+      summary: Read-only operator dashboard (HTML). No data in the page; it polls /admin/status with the admin secret.
+      responses: {200: {description: text/html page}}
   /admin/bots/{alias}/{action}:
     post:
       summary: Pause / resume / drain / push / paid / typing
@@ -190,9 +194,13 @@ paths:
       responses: {200: {description: registered}}
   /v1/admin/status:
     get:
-      summary: All sessions, states, queue stats
+      summary: All sessions, states, queue stats, rate guard incl. peer FLOOD_WAIT backoffs (rate)
       security: [{adminSecret: []}]
       responses: {200: {description: status}}
+  /v1/admin/dashboard:
+    get:
+      summary: Read-only operator dashboard (HTML). No data in the page; it polls /v1/admin/status with the admin secret.
+      responses: {200: {description: text/html page}}
   /v1/admin/sessions/{alias}/{action}:
     post:
       summary: Pause / resume / drain / pause_sending / resume_sending / restart / paid / deadletters

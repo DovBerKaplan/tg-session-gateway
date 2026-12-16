@@ -231,3 +231,32 @@ func TestPprofGatedAndAuthed(t *testing.T) {
 		t.Fatalf("pprof with admin secret = %d, want 200", resp.StatusCode)
 	}
 }
+
+func TestAdminDashboardAndFloodWaitStatus(t *testing.T) {
+	fake := newFakeTelegram(nil)
+	app, ts := newTestApp(t, fake, t.TempDir())
+	base := ts.URL
+	adm := map[string]string{"Authorization": "Bearer adm-secret"}
+
+	// the page carries no data, so it needs no secret
+	code, body := get(t, base, "/admin/dashboard", nil)
+	if code != 200 || !strings.Contains(body, "tggw") || !strings.Contains(body, `STATUS_URL = "status"`) {
+		t.Fatalf("dashboard: %d %.200s", code, body)
+	}
+
+	code, b := post(t, base, "/admin/bots", `{"token":"730000:dash","alias":"dash"}`, adm)
+	if code != 200 {
+		t.Fatalf("register: %d %v", code, b)
+	}
+	time.Sleep(100 * time.Millisecond)
+	chat := int64(555)
+	app.Mgr.Get("dash").Guard().Report429(&chat, 20)
+
+	code, raw := get(t, base, "/admin/status", adm)
+	if code != 200 {
+		t.Fatalf("status: %d", code)
+	}
+	if !strings.Contains(raw, `"flood_waits":[{"chat_id":555,"paused_for_s":`) {
+		t.Fatalf("status lacks the chat's flood wait: %s", raw)
+	}
+}

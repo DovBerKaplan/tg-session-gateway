@@ -163,3 +163,32 @@ func TestJitteredNeverBelowBase(t *testing.T) {
 		}
 	}
 }
+
+func TestSnapshotListsActiveFloodWaits(t *testing.T) {
+	g := NewGuard(testRate())
+	if fw := g.Snapshot()["flood_waits"].([]map[string]any); len(fw) != 0 {
+		t.Fatalf("fresh guard flood_waits = %v, want empty", fw)
+	}
+	priv, group := int64(42), int64(-100123)
+	g.Report429(&priv, 5)
+	g.Report429(&group, 30)
+	fw := g.Snapshot()["flood_waits"].([]map[string]any)
+	if len(fw) != 2 {
+		t.Fatalf("flood_waits = %v, want 2 rows", fw)
+	}
+	// longest wait first
+	if fw[0]["chat_id"] != group || fw[1]["chat_id"] != priv {
+		t.Fatalf("order = %v, want group then private", fw)
+	}
+	if s := fw[0]["paused_for_s"].(float64); s <= 25 || s > 30 {
+		t.Fatalf("paused_for_s = %v, want ~30", s)
+	}
+	// a drained-but-not-paused bucket is throttling, not a FLOOD_WAIT
+	other := int64(7)
+	for i := 0; i < 4; i++ {
+		g.TryAcquire("sendmessage", &other)
+	}
+	if n := len(g.Snapshot()["flood_waits"].([]map[string]any)); n != 2 {
+		t.Fatalf("drained bucket counted as flood wait: %d rows", n)
+	}
+}
