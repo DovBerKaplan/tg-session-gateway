@@ -23,6 +23,7 @@ import (
 	"time"
 
 	"github.com/DovBerKaplan/tg-session-gateway/internal/config"
+	"github.com/DovBerKaplan/tg-session-gateway/internal/dashboard"
 	"github.com/DovBerKaplan/tg-session-gateway/internal/health"
 	"github.com/DovBerKaplan/tg-session-gateway/internal/store"
 	"github.com/DovBerKaplan/tg-session-gateway/internal/tracing"
@@ -254,6 +255,10 @@ func (a *App) adminRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /admin/settings/typing", a.adminSetTypingSettings)
 	mux.HandleFunc("POST /admin/safe_mode/ack", a.adminSafeModeAck)
 	mux.HandleFunc("GET /admin/audit", a.adminAudit)
+
+	// read-only operator page; fetches the sibling status route
+	// (relative URL, so it also works behind a path-prefix proxy).
+	mux.HandleFunc("GET /admin/dashboard", dashboard.Handler("status", "botapi"))
 
 	mux.HandleFunc("GET /metrics", a.handleMetrics)
 }

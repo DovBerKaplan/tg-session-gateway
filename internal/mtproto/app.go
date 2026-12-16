@@ -34,6 +34,7 @@ import (
 	"github.com/coder/websocket"
 
 	"github.com/DovBerKaplan/tg-session-gateway/internal/config"
+	"github.com/DovBerKaplan/tg-session-gateway/internal/dashboard"
 	"github.com/DovBerKaplan/tg-session-gateway/internal/health"
 	"github.com/DovBerKaplan/tg-session-gateway/internal/lock"
 	"github.com/DovBerKaplan/tg-session-gateway/internal/rateguard"
@@ -321,6 +322,10 @@ func (a *App) adminRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /v1/admin/clients/{id}", a.adminUpdateClient)
 	mux.HandleFunc("DELETE /v1/admin/clients/{id}", a.adminRevokeClient)
 	mux.HandleFunc("GET /v1/admin/audit", a.adminAudit)
+
+	// read-only operator page; fetches the sibling status route
+	// (relative URL, so it also works behind a path-prefix proxy).
+	mux.HandleFunc("GET /v1/admin/dashboard", dashboard.Handler("status", "mtproto"))
 
 	mux.HandleFunc("GET /metrics", a.handleMetrics)
 }
@@ -1361,6 +1366,11 @@ func (a *App) adminStatus(w http.ResponseWriter, r *http.Request) {
 	out := make([]map[string]any, 0, len(aliases))
 	for _, alias := range aliases {
 		row := sessions[alias].Stats()
+		// rate: buckets + per-peer FLOOD_WAIT backoffs, same view as the
+		// per-session /health route — the admin dashboard reads it here.
+		if g := sessions[alias].Guard; g != nil {
+			row["rate"] = g.Snapshot()
+		}
 		if row["kind"] == "user" {
 			stage, phone, lastErr := a.Mgr.LoginStage(alias)
 			row["login_stage"] = stage

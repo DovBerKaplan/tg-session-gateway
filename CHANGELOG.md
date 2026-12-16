@@ -6,6 +6,15 @@ adherence to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+- **Added** read-only operator dashboard on both planes —
+  `GET /admin/dashboard` (Bot API) and `GET /v1/admin/dashboard`
+  (MTProto): session state, active FloodWaits, queue depth, and two
+  small graphs. One embedded HTML file, no external assets, polls the
+  existing admin status route with the admin secret. See
+  [docs/dashboard.md](docs/dashboard.md).
+- **Added** `bots[].buckets.flood_waits` to `GET /admin/status` and
+  `sessions[].rate` to `GET /v1/admin/status` (additive).
+
 ## [0.1.1] — 2026-11-10
 
 Security patch. Zero behavior changes — the gateway code is identical

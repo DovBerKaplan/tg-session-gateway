@@ -7,6 +7,7 @@ package rateguard
 import (
 	"math"
 	"math/rand"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -272,21 +273,38 @@ func (g *Guard) Snapshot() map[string]any {
 	defer g.mu.Unlock()
 	now := nowMono()
 	privateEmpty, groupEmpty := 0, 0
-	for _, b := range g.Private {
+	// flood_waits: chats still serving a real 429 retry_after pause —
+	// the per-chat FLOOD_WAIT view the admin dashboard draws.
+	floodWaits := []map[string]any{}
+	for id, b := range g.Private {
 		if b.NextAvailable(now) > 0 {
 			privateEmpty++
 		}
+		if b.PausedUntil > now {
+			floodWaits = append(floodWaits, floodWaitRow(id, b.PausedUntil-now))
+		}
 	}
-	for _, b := range g.Groups {
+	for id, b := range g.Groups {
 		if b.NextAvailable(now) > 0 {
 			groupEmpty++
 		}
+		if b.PausedUntil > now {
+			floodWaits = append(floodWaits, floodWaitRow(id, b.PausedUntil-now))
+		}
 	}
+	sort.Slice(floodWaits, func(i, j int) bool {
+		return floodWaits[i]["paused_for_s"].(float64) > floodWaits[j]["paused_for_s"].(float64)
+	})
 	return map[string]any{
 		"private":             privateEmpty,
 		"groups":              groupEmpty,
 		"egress_paused_for_s": math.Round(math.Max(0, g.egressPausedUntil-now)*10) / 10,
+		"flood_waits":         floodWaits,
 	}
+}
+
+func floodWaitRow(chatID int64, remaining float64) map[string]any {
+	return map[string]any{"chat_id": chatID, "paused_for_s": math.Round(remaining*10) / 10}
 }
 
 // RestoreBackoff re-arms a persisted FLOOD_WAIT pause after restart.

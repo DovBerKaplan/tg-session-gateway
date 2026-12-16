@@ -600,6 +600,9 @@ func TestAdminPortSplit(t *testing.T) {
 	if code := httpStatusAuth(t, pub.URL+"/admin/status", "adm-secret"); code != 404 {
 		t.Fatalf("public /admin/status = %d, want 404", code)
 	}
+	if code := httpStatus(t, pub.URL+"/admin/dashboard"); code != 404 {
+		t.Fatalf("public /admin/dashboard = %d, want 404", code)
+	}
 
 	// admin: operator surface + metrics
 	if code := httpStatusAuth(t, adm.URL+"/admin/status", "adm-secret"); code != 200 {
@@ -607,6 +610,9 @@ func TestAdminPortSplit(t *testing.T) {
 	}
 	if code := httpStatus(t, adm.URL+"/metrics"); code != 200 {
 		t.Fatalf("admin /metrics = %d, want 200", code)
+	}
+	if code := httpStatus(t, adm.URL+"/admin/dashboard"); code != 200 {
+		t.Fatalf("admin /admin/dashboard = %d, want 200", code)
 	}
 	if code := httpStatus(t, adm.URL+"/tgapi/bot123:x/getUpdates"); code != 404 {
 		t.Fatalf("admin /tgapi = %d, want 404 (proxy must not live here)", code)

@@ -434,6 +434,7 @@ long-lived sidecar for the client you already have.
 |---|---|
 | [Architecture](docs/architecture.md) | How both products are built — planes, diagrams, failure model |
 | [API Reference](docs/api-reference.md) | OpenAPI spec for both planes |
+| [Dashboard](docs/dashboard.md) | Built-in read-only web page: sessions, active FloodWaits, queues, basic graphs |
 | [Migration Guide](docs/migration.md) | Move an existing aiogram/PTB/Pyrogram bot onto the gateway |
 | [Comparison](docs/comparison.md) | vs direct polling, webhooks, in-process Pyrogram — and when NOT to use this |
 | [Performance](docs/performance.md) | Measured latency/load numbers and how to reproduce them |

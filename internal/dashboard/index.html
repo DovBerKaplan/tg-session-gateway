@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>tggw dashboard</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --panel: #fff; --text: #1d2330; --muted: #667085; --line: #e3e6eb;
+    --ok: #1f9d55; --warn: #c27a00; --bad: #d23c3c; --idle: #8a93a3; --accent: #2f6fd6;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #14171c; --panel: #1c2027; --text: #e6e8ec; --muted: #98a1b0; --line: #2c323c; --idle: #6f7887; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--bg); color: var(--text); }
+  header { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; padding: 14px 20px; border-bottom: 1px solid var(--line); background: var(--panel); }
+  header h1 { font-size: 16px; margin: 0 12px 0 0; }
+  header .meta { color: var(--muted); font-size: 12px; }
+  header .spacer { flex: 1; }
+  input, select, button { font: inherit; color: inherit; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; }
+  button { cursor: pointer; }
+  main { padding: 16px 20px; display: grid; gap: 16px; max-width: 1400px; }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; }
+  .tile, .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; }
+  .tile .label { color: var(--muted); font-size: 12px; }
+  .tile .value { font-size: 26px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 12px; }
+  .panel h2 { font-size: 13px; margin: 0 0 8px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .03em; }
+  svg { width: 100%; height: 180px; display: block; }
+  svg text { fill: var(--muted); font-size: 10px; }
+  svg .grid { stroke: var(--line); }
+  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; }
+  td.num, th.num { text-align: right; }
+  .pill { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 12px; color: #fff; background: var(--idle); }
+  .pill.live { background: var(--ok); } .pill.connecting, .pill.awaiting_login { background: var(--warn); }
+  .pill.error { background: var(--bad); }
+  .err { color: var(--bad); font-size: 12px; word-break: break-word; }
+  .muted { color: var(--muted); }
+  .legend { display: flex; flex-wrap: wrap; gap: 10px; font-size: 12px; color: var(--muted); margin-top: 6px; }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 3px; margin-right: 5px; vertical-align: middle; background: var(--c); }
+  #banner { display: none; padding: 8px 12px; border-radius: 8px; background: color-mix(in srgb, var(--bad) 15%, transparent); color: var(--bad); }
+  .scroll { overflow-x: auto; }
+</style>
+</head>
+<body>
+<header>
+  <h1>tggw · <span id="plane">__TGGW_PLANE__</span></h1>
+  <span class="meta" id="updated">not connected</span>
+  <span class="spacer"></span>
+  <label class="meta">Admin secret <input id="secret" type="password" autocomplete="off" size="18"></label>
+  <label class="meta">Every <select id="interval">
+    <option value="2000">2s</option><option value="5000" selected>5s</option>
+    <option value="15000">15s</option><option value="60000">60s</option></select></label>
+  <button id="connect">Connect</button>
+  <button id="forget" title="Remove the secret from this tab">Forget</button>
+</header>
+<main>
+  <div id="banner"></div>
+  <div class="tiles">
+    <div class="tile"><div class="label">Sessions live / total</div><div class="value" id="t-sessions">–</div></div>
+    <div class="tile"><div class="label">Sessions in error</div><div class="value" id="t-errors">–</div></div>
+    <div class="tile"><div class="label">Active FloodWaits</div><div class="value" id="t-flood">–</div></div>
+    <div class="tile"><div class="label">Queued updates</div><div class="value" id="t-queue">–</div></div>
+    <div class="tile"><div class="label">Oldest queued (s)</div><div class="value" id="t-age">–</div></div>
+  </div>
+  <div class="charts">
+    <div class="panel"><h2>Queue depth per session</h2><svg id="c-queue"></svg><div class="legend" id="l-queue"></div></div>
+    <div class="panel"><h2>Active FloodWaits</h2><svg id="c-flood"></svg><div class="legend" id="l-flood"></div></div>
+  </div>
+  <div class="panel scroll">
+    <h2>Sessions</h2>
+    <table>
+      <thead><tr><th>Alias</th><th>State</th><th class="num">Connected</th><th class="num">Queue</th>
+        <th class="num">Oldest (s)</th><th class="num">Dropped</th><th class="num">FloodWaits</th>
+        <th class="num">429 / FLOOD total</th><th>Last error</th></tr></thead>
+      <tbody id="sessions"><tr><td colspan="9" class="muted">Enter the admin secret and press Connect.</td></tr></tbody>
+    </table>
+  </div>
+  <div class="panel scroll">
+    <h2>Active FloodWaits</h2>
+    <table>
+      <thead><tr><th>Session</th><th>Scope</th><th class="num">Remaining (s)</th><th class="num">Offences</th></tr></thead>
+      <tbody id="floods"><tr><td colspan="4" class="muted">None.</td></tr></tbody>
+    </table>
+  </div>
+  <p class="muted">Read-only. Graph history lives in this browser tab only (last 30 minutes) and resets on reload.
+    Long-term history: Prometheus <code>/metrics</code> + the Grafana dashboard in <code>deploy/grafana</code>.</p>
+</main>
+<script>
+"use strict";
+(function () {
+  const STATUS_URL = "__TGGW_STATUS_URL__";
+  const KEY = "tggw.dashboard.secret";
+  const MAX_POINTS_MS = 30 * 60 * 1000;
+  const COLORS = ["#2f6fd6", "#1f9d55", "#c27a00", "#9b51e0", "#d23c3c", "#0f9fb5", "#b5446e", "#6b7b2a"];
+  const $ = (id) => document.getElementById(id);
+  let timer = null;
+  const history = []; // {t, queue:{alias:n}, flood:{alias:n}}
+
+  // ── normalize both planes' /status rows into one shape ──
+  function normalize(json) {
+    const rows = json.bots || json.sessions || [];
+    return rows.map((r) => {
+      const floods = [];
+      const guard = r.buckets || r.rate || {};
+      (guard.flood_waits || []).forEach((f) =>
+        floods.push({ scope: "chat " + f.chat_id, secs: f.paused_for_s, offences: null }));
+      Object.entries(guard.peer_backoffs || {}).forEach(([peer, b]) =>
+        floods.push({ scope: "peer " + peer, secs: b.paused_for_s, offences: b.offences }));
+      if (guard.egress_paused_for_s > 0)
+        floods.push({ scope: "all sends (global)", secs: guard.egress_paused_for_s, offences: null });
+      const q = r.queue || {};
+      const depth = (typeof q.depth === "number" ? q.depth : (r.queue_depth || 0)) + (r.lane_queue || 0);
+      return {
+        alias: String(r.alias),
+        kind: r.kind || "bot",
+        state: String(r.state || "unknown"),
+        age: r.connection_age_s,
+        depth: depth,
+        maxAge: typeof q.max_age_s === "number" ? q.max_age_s : null,
+        dropped: (q.dropped_oldest || 0) + (q.expired_by_ttl || 0),
+        floods: floods,
+        sendPaused: !!r.send_paused,
+        total429: (r.real_429 || 0) + (r.real_flood_wait || 0),
+        lastError: r.terminal_error || r.last_error || "",
+      };
+    });
+  }
+
+  function fmtAge(s) {
+    if (s == null) return "–";
+    if (s < 120) return Math.round(s) + "s";
+    if (s < 7200) return Math.round(s / 60) + "m";
+    if (s < 172800) return (s / 3600).toFixed(1) + "h";
+    return (s / 86400).toFixed(1) + "d";
+  }
+
+  function td(text, cls) {
+    const el = document.createElement("td");
+    if (cls) el.className = cls;
+    el.textContent = text;
+    return el;
+  }
+
+  function renderTables(rows) {
+    const tb = $("sessions");
+    tb.replaceChildren();
+    if (!rows.length) {
+      const tr = document.createElement("tr");
+      tr.appendChild(td("No sessions registered.", "muted")).colSpan = 9;
+      tb.appendChild(tr);
+    }
+    rows.forEach((r) => {
+      const tr = document.createElement("tr");
+      tr.appendChild(td(r.alias + (r.kind === "user" ? " (user)" : "")));
+      const st = document.createElement("td");
+      const pill = document.createElement("span");
+      pill.className = "pill " + r.state.replace(/[^a-z_]/g, "");
+      pill.textContent = r.state + (r.sendPaused ? " · sends paused" : "");
+      st.appendChild(pill);
+      tr.appendChild(st);
+      tr.appendChild(td(fmtAge(r.age), "num"));
+      tr.appendChild(td(String(r.depth), "num"));
+      tr.appendChild(td(r.maxAge == null ? "–" : String(r.maxAge), "num"));
+      tr.appendChild(td(String(r.dropped), "num"));
+      tr.appendChild(td(String(r.floods.length), "num"));
+      tr.appendChild(td(String(r.total429), "num"));
+      tr.appendChild(td(r.lastError, "err"));
+      tb.appendChild(tr);
+    });
+
+    const fb = $("floods");
+    fb.replaceChildren();
+    const all = [];
+    rows.forEach((r) => r.floods.forEach((f) => all.push([r.alias, f])));
+    all.sort((a, b) => b[1].secs - a[1].secs);
+    if (!all.length) {
+      const tr = document.createElement("tr");
+      tr.appendChild(td("None.", "muted")).colSpan = 4;
+      fb.appendChild(tr);
+    }
+    all.forEach(([alias, f]) => {
+      const tr = document.createElement("tr");
+      tr.appendChild(td(alias));
+      tr.appendChild(td(f.scope));
+      tr.appendChild(td(String(f.secs), "num"));
+      tr.appendChild(td(f.offences == null ? "–" : String(f.offences), "num"));
+      fb.appendChild(tr);
+    });
+  }
+
+  function renderTiles(rows) {
+    const live = rows.filter((r) => r.state === "live").length;
+    $("t-sessions").textContent = live + " / " + rows.length;
+    $("t-errors").textContent = rows.filter((r) => r.state === "error").length;
+    $("t-flood").textContent = rows.reduce((n, r) => n + r.floods.length, 0);
+    $("t-queue").textContent = rows.reduce((n, r) => n + r.depth, 0);
+    const ages = rows.map((r) => r.maxAge).filter((x) => x != null);
+    $("t-age").textContent = ages.length ? Math.max.apply(null, ages) : "–";
+  }
+
+  // ── tiny SVG line chart, no dependencies ──
+  const NS = "http://www.w3.org/2000/svg";
+  function svgEl(name, attrs) {
+    const el = document.createElementNS(NS, name);
+    Object.entries(attrs).forEach(([k, v]) => el.setAttribute(k, v));
+    return el;
+  }
+  function drawChart(svg, legend, key) {
+    const W = svg.clientWidth || 400, H = 180, L = 34, R = 8, T = 8, B = 20;
+    svg.setAttribute("viewBox", "0 0 " + W + " " + H);
+    svg.replaceChildren();
+    legend.replaceChildren();
+    if (history.length < 1) return;
+    const aliases = Array.from(new Set(history.flatMap((p) => Object.keys(p[key])))).sort();
+    const t0 = history[0].t, t1 = Math.max(history[history.length - 1].t, t0 + 1);
+    let maxY = 1;
+    history.forEach((p) => aliases.forEach((a) => { maxY = Math.max(maxY, p[key][a] || 0); }));
+    maxY = Math.ceil(maxY * 1.1);
+    const x = (t) => L + (W - L - R) * (t - t0) / (t1 - t0);
+    const y = (v) => T + (H - T - B) * (1 - v / maxY);
+    [0, 0.5, 1].forEach((f) => {
+      const v = Math.round(maxY * f);
+      svg.appendChild(svgEl("line", { x1: L, x2: W - R, y1: y(v), y2: y(v), class: "grid" }));
+      const lbl = svgEl("text", { x: L - 4, y: y(v) + 3, "text-anchor": "end" });
+      lbl.textContent = v;
+      svg.appendChild(lbl);
+    });
+    const tl = svgEl("text", { x: L, y: H - 4 });
+    tl.textContent = new Date(t0).toLocaleTimeString();
+    svg.appendChild(tl);
+    const tr = svgEl("text", { x: W - R, y: H - 4, "text-anchor": "end" });
+    tr.textContent = new Date(t1).toLocaleTimeString();
+    svg.appendChild(tr);
+    aliases.forEach((a, i) => {
+      const c = COLORS[i % COLORS.length];
+      const pts = history.map((p) => x(p.t).toFixed(1) + "," + y(p[key][a] || 0).toFixed(1)).join(" ");
+      svg.appendChild(svgEl("polyline", { points: pts, fill: "none", stroke: c, "stroke-width": 2, "stroke-linejoin": "round" }));
+      const s = document.createElement("span");
+      s.style.setProperty("--c", c);
+      s.textContent = a + " (" + (history[history.length - 1][key][a] || 0) + ")";
+      legend.appendChild(s);
+    });
+  }
+
+  function record(rows) {
+    const now = Date.now();
+    const p = { t: now, queue: {}, flood: {} };
+    rows.forEach((r) => { p.queue[r.alias] = r.depth; p.flood[r.alias] = r.floods.length; });
+    history.push(p);
+    while (history.length && now - history[0].t > MAX_POINTS_MS) history.shift();
+  }
+
+  function banner(msg) {
+    const b = $("banner");
+    b.textContent = msg || "";
+    b.style.display = msg ? "block" : "none";
+  }
+
+  async function poll() {
+    const secret = sessionStorage.getItem(KEY);
+    if (!secret) return;
+    try {
+      const res = await fetch(STATUS_URL, {
+        headers: { Authorization: "Bearer " + secret },
+        cache: "no-store", credentials: "omit",
+      });
+      if (res.status === 401) { stop(); banner("Wrong admin secret (401). Enter it again."); return; }
+      if (!res.ok) throw new Error("HTTP " + res.status);
+      const rows = normalize(await res.json());
+      banner("");
+      record(rows);
+      renderTiles(rows);
+      renderTables(rows);
+      drawChart($("c-queue"), $("l-queue"), "queue");
+      drawChart($("c-flood"), $("l-flood"), "flood");
+      $("updated").textContent = "updated " + new Date().toLocaleTimeString();
+    } catch (e) {
+      banner("Cannot reach " + STATUS_URL + ": " + e.message);
+    }
+  }
+
+  function stop() { if (timer) clearInterval(timer); timer = null; }
+  function start() {
+    stop();
+    poll();
+    timer = setInterval(poll, Number($("interval").value));
+  }
+
+  $("connect").addEventListener("click", () => {
+    const v = $("secret").value.trim();
+    if (v) sessionStorage.setItem(KEY, v);
+    $("secret").value = "";
+    start();
+  });
+  $("secret").addEventListener("keydown", (e) => { if (e.key === "Enter") $("connect").click(); });
+  $("forget").addEventListener("click", () => {
+    sessionStorage.removeItem(KEY); stop(); $("updated").textContent = "not connected";
+  });
+  $("interval").addEventListener("change", () => { if (timer) start(); });
+  window.addEventListener("resize", () => {
+    drawChart($("c-queue"), $("l-queue"), "queue");
+    drawChart($("c-flood"), $("l-flood"), "flood");
+  });
+  if (sessionStorage.getItem(KEY)) start();
+})();
+</script>
+</body>
+</html>

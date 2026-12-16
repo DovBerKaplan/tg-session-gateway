@@ -481,6 +481,13 @@ func TestSecondSidecarRefusedBeforeTelegram(t *testing.T) {
 	if sessions[0].(map[string]any)["state"] != "error" {
 		t.Fatalf("state = %v, want error", sessions[0])
 	}
+	if rate, ok := sessions[0].(map[string]any)["rate"].(map[string]any); !ok || rate["peer_backoffs"] == nil {
+		t.Fatalf("status row lacks rate.peer_backoffs: %v", sessions[0])
+	}
+	if raw := mtRaw(t, "GET", base+"/v1/admin/dashboard", "", ""); raw.code != 200 ||
+		!strings.Contains(raw.body, `STATUS_URL = "status"`) {
+		t.Fatalf("dashboard = %d", raw.code)
+	}
 
 	// holder gone (kernel would release on death; we model it with
 	// Release) → explicit restart (clears the cooldown) recovers
