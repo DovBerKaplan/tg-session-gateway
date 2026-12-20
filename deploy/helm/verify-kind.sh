@@ -224,7 +224,14 @@ YAML
 "${KCTX[@]}" -n faketg wait --for=condition=available --timeout=300s deployment/push-receiver
 "${KCTX[@]}" -n faketg expose deployment push-receiver --port=8099 >/dev/null 2>&1 || true
 # faketg carries the client label from the ingress test → egress allowed
-PUSH_OK=$("${KCTX[@]}" -n "$NS" exec tggw-botapi-0 -- /tggw healthcheck http://push-receiver.faketg.svc.cluster.local:8099/healthz 2>&1 || true)
+# `available` only means the container started — python is often not serving
+# on 8099 yet and the fresh Service has no endpoints, so a single shot races
+# that window (connection refused / Client.Timeout)
+for _ in $(seq 1 30); do
+  PUSH_OK=$("${KCTX[@]}" -n "$NS" exec tggw-botapi-0 -- /tggw healthcheck http://push-receiver.faketg.svc.cluster.local:8099/healthz 2>&1 || true)
+  echo "$PUSH_OK" | grep -qE "healthcheck ok|healthz status" && break
+  sleep 1
+done
 if ! echo "$PUSH_OK" | grep -qE "healthcheck ok|healthz status"; then
   fail "push egress to labeled ns broken: $PUSH_OK"
 fi
