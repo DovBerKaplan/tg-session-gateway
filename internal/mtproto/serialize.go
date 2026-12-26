@@ -254,7 +254,6 @@ func SerializeMedia(m tg.MessageMediaClass) map[string]any {
 			"file_reference": base64.StdEncoding.EncodeToString(doc.FileReference),
 		}
 		// attributes the scanner's rules read (video/audio/duration/name)
-		kind := "document"
 		for _, attr := range doc.Attributes {
 			switch a := attr.(type) {
 			case *tg.DocumentAttributeFilename:
@@ -283,7 +282,7 @@ func SerializeMedia(m tg.MessageMediaClass) map[string]any {
 		}
 		// kind as Pyrogram classifies it (animated > sticker > video > audio > document):
 		// the Bot API file id type follows
-		kind = pyrogramKind(doc)
+		kind := pyrogramKind(doc)
 		d["kind"] = kind
 		d["bot_file_id"] = BotFileID(kind, doc.DCID, doc.ID, doc.AccessHash, doc.FileReference, "")
 		d["file_unique_id"] = BotFileUniqueID(doc.ID)
