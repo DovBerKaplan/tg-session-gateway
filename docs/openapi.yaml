@@ -195,7 +195,7 @@ paths:
         forward_messages, get_chat, resolve_username,
         answer_callback_query, send_photo, send_video, send_document,
         send_audio, send_voice, send_animation, send_media_group,
-        copy_message, get_me; get_history, get_messages, get_dialogs,
+        copy_message, get_me; get_history, get_messages, get_media (also /messages/get), get_dialogs,
         get_entity, get_full_channel, get_participant, get_participants,
         send_media, create_channel, edit_channel, delete_channel,
         edit_admin, join_channel, leave_channel, send_read_acknowledge;
@@ -215,6 +215,61 @@ paths:
         429: {description: rate guard}
         501: {description: method outside the allowlist}
         502: {description: upstream error}
+  /v1/sessions/{alias}/messages/get:
+    post:
+      summary: >
+        Media descriptors of storage-channel messages, with a Bot API file
+        id (get_media). The file_id is valid ONLY for the bot whose session
+        read the message: Telegram mints access_hash/file_reference per
+        account, so call this on a BOT session of the same token (a member
+        of the channel) — an id read by a user session is rejected by the
+        Bot API ("wrong file identifier"). Use it as sendVideo/sendDocument
+        media or editMessageMedia media. Read-class, normal lane.
+      security: [{appSecret: []}, {clientToken: []}]
+      parameters: [{name: alias, in: path, required: true, schema: {type: string}}]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [chat_id, message_ids]
+              properties:
+                chat_id: {type: integer, description: "channel id, -100… Bot API form"}
+                message_ids: {type: array, maxItems: 100, items: {type: integer}}
+      responses:
+        200:
+          description: envelope; result {media:[descriptor], count}, one per id in request order
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok: {type: boolean}
+                  result:
+                    type: object
+                    properties:
+                      count: {type: integer}
+                      media:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            id: {type: integer}
+                            empty: {type: boolean, description: "message gone or without a file; no other field then"}
+                            kind: {type: string, enum: [video, document, audio, voice, animation, video_note, sticker, photo]}
+                            file_id: {type: string, description: Bot API file id of the reading bot}
+                            file_unique_id: {type: string}
+                            file_name: {type: string}
+                            mime_type: {type: string}
+                            size: {type: integer}
+                            duration: {type: number}
+                            width: {type: integer}
+                            height: {type: integer}
+                            caption: {type: string}
+        401: {description: bad secret}
+        403: {description: not in the client allowlist / scope}
+        429: {description: rate guard / FLOOD_WAIT}
+        500: {description: bad input or Telegram error (e.g. CHANNEL_INVALID)}
   /v1/sessions/{alias}/callback:
     post:
       summary: >
