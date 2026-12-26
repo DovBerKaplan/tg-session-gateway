@@ -33,7 +33,7 @@ var bulkMethods = map[string]bool{
 	"get_participants": true,
 }
 
-var interactivePrefixes = []string{"send_", "edit_", "delete_", "forward_", "copy_", "answer_"}
+var interactivePrefixes = []string{"send_", "edit_", "delete_", "forward_", "copy_", "answer_", "request_"}
 
 // MethodLane classifies a facade method into its lane. A client token
 // may pin itself to a lane (Caller.Lane) — e.g. a shadow scanner pinned

@@ -69,6 +69,12 @@ type Client interface {
 	LeaveChannel(ctx context.Context, chatID int64) (EditResult, error)
 	ReadHistory(ctx context.Context, chatID, maxID int64) (EditResult, error)
 	SeedPeers(ctx context.Context, peers []PeerSeed) (int, error)
+
+	// bot-UI surface (user sessions): press a button, run an inline
+	// query, send an inline result (botui.go)
+	RequestCallbackAnswer(ctx context.Context, p CallbackParams) (CallbackAnswer, error)
+	GetInlineBotResults(ctx context.Context, p InlineQueryParams) (InlineResults, error)
+	SendInlineBotResult(ctx context.Context, p InlineSendParams) (SentMessage, error)
 }
 
 // BotInfo identifies the connected account.
@@ -172,6 +178,11 @@ var adapters = map[string]adapter{
 	"leave_channel":         adaptLeaveChannel,
 	"send_read_acknowledge": adaptSendReadAcknowledge,
 	"seed_peers":            adaptSeedPeers,
+
+	// bot-UI surface (user sessions)
+	"request_callback_answer": adaptRequestCallbackAnswer,
+	"get_inline_bot_results":  adaptGetInlineBotResults,
+	"send_inline_bot_result":  adaptSendInlineBotResult,
 }
 
 // ErrUnsupported marks methods outside the allowlist (HTTP 501).

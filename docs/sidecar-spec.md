@@ -247,7 +247,7 @@ A long-lived sidecar, outside the application Compose project, that is the sole 
 
 ## 10. Implemented surface — the shipped contract
 
-### 10.1 Method allowlist (19 core + 15 scanner methods)
+### 10.1 Method allowlist (19 core + 15 scanner + 3 bot-UI methods)
 
 **Core (0.1.0):** `send_message`, `edit_message_text`,
 `edit_message_reply_markup`, `edit_message_caption`, `send_chat_action`,
@@ -269,6 +269,29 @@ signatures/pre_history_hidden/no_forwards), `delete_channel`,
 `edit_admin` (named rights incl. `anonymous`), `join_channel`,
 `leave_channel`, `send_read_acknowledge` (the ONLY read-receipt path —
 explicit by design).
+
+**Bot-UI surface (user sessions only):** what a user account does to
+someone else's bot — the methods a black-box UI probe needs.
+`request_callback_answer` (`POST /v1/sessions/{alias}/callback`;
+messages.getBotCallbackAnswer: `chat_id` + `message_id` + `data`
+(base64 callback bytes) or `game`; returns
+`answered/timeout/message/alert/has_url/url/native_ui/cache_time` —
+Telegram's BOT_RESPONSE_TIMEOUT is a 200 with `answered=false,
+timeout=true`, not an error), `get_inline_bot_results`
+(`POST …/inline/query`; `bot` @username or `bot_id`, `chat_id`,
+`query`, `offset`; returns `query_id` (string — int64 precision),
+`results[]` with id/type/title/description/url/thumb/media/mime_type
+and `send_message` {message, entities, reply_markup}, `next_offset`,
+`cache_time`, `switch_pm`) and `send_inline_bot_result`
+(`POST …/inline/send`; `chat_id`, `query_id`, `result_id`). The REST
+paths are aliases of the method names: the client allowlist, E4 send
+pause, lanes and rate guard apply unchanged. The inline query is
+read-classified (readonly group, allowed under E4); pressing a button
+and sending a result are writes on the interactive lane. A bot session
+gets a clear error before any round-trip. Every inline-keyboard button
+in updates/get_history now carries `callback_data_b64` (exact bytes;
+`callback_data` stays the lossy Pyrogram string view),
+`requires_password` when set, and `callback_game` for game buttons.
 
 Anything else answers **501** with the list (requirement F-surface:
 discoverability over getattr surprises). The inventory of consumer

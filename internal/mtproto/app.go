@@ -262,6 +262,11 @@ func (a *App) publicRoutes(mux *http.ServeMux) {
 	// {method}, so ServeMux picks it — no delegation needed.
 	mux.HandleFunc("POST /v1/sessions/{alias}/getUpdates", a.handleGetUpdates)
 	mux.HandleFunc("POST /v1/sessions/{alias}/{method}", a.handleProxyMethod)
+	// bot-UI REST aliases (user sessions) — the same adapters, so the
+	// client allowlist, E4 pause, lanes and rate guard apply unchanged
+	mux.HandleFunc("POST /v1/sessions/{alias}/callback", a.handleNamedMethod("request_callback_answer"))
+	mux.HandleFunc("POST /v1/sessions/{alias}/inline/query", a.handleNamedMethod("get_inline_bot_results"))
+	mux.HandleFunc("POST /v1/sessions/{alias}/inline/send", a.handleNamedMethod("send_inline_bot_result"))
 	// token is embedded mid-segment: manual parsing, like /tgapi/
 	mux.HandleFunc("POST /v1/token/", a.handleProxyByToken)
 
@@ -351,8 +356,16 @@ func (a *App) resolveCaller(r *http.Request) *Caller {
 
 // handleProxyMethod is POST /v1/sessions/{alias}/{method}.
 func (a *App) handleProxyMethod(w http.ResponseWriter, r *http.Request) {
+	a.proxySessionMethod(w, r, r.PathValue("method"))
+}
+
+// handleNamedMethod serves a fixed-method REST alias of the proxy.
+func (a *App) handleNamedMethod(method string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) { a.proxySessionMethod(w, r, method) }
+}
+
+func (a *App) proxySessionMethod(w http.ResponseWriter, r *http.Request, method string) {
 	alias := r.PathValue("alias")
-	method := r.PathValue("method")
 	caller := a.resolveCaller(r)
 	if caller == nil {
 		writeJSON(w, 401, map[string]any{"ok": false, "error_code": 401})
@@ -637,7 +650,8 @@ func isReadMethod(method string) bool {
 	case "answer_callback_query", "answer_inline_query", "get_updates", "getupdates",
 		"get_me", "get_chat", "resolve_username",
 		"get_history", "get_messages", "get_dialogs", "get_entity",
-		"get_full_channel", "get_participant", "get_participants":
+		"get_full_channel", "get_participant", "get_participants",
+		"get_inline_bot_results":
 		return true
 	}
 	return false
