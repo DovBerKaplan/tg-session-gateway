@@ -22,6 +22,9 @@ func (f *fakeMTClient) GetHistory(ctx context.Context, chatID int64, offsetID, a
 }
 
 func (f *fakeMTClient) GetMessages(ctx context.Context, chatID int64, ids []int64) ([]map[string]any, error) {
+	if f.getMessagesFn != nil {
+		return f.getMessagesFn(chatID, ids)
+	}
 	out := []map[string]any{}
 	for _, id := range ids {
 		out = append(out, map[string]any{"_": "Message", "id": id, "message": "fetched"})
