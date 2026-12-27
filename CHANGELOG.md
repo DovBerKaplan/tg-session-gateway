@@ -42,6 +42,8 @@ adherence to [Semantic Versioning](https://semver.org/).
   `/var/lib/telegram-bot-api`): the volume shared with a local Bot API
   server, which `/file/` reads downloads from. The default is the path
   Compose and Helm mount; set it if the volume is mounted elsewhere.
+  Each bot can read only its own directory there (`<dir>/<token>/`), not
+  other bots' files or the Bot API server's own.
 - `resolve_username` fills the peer cache with the resolved user's
   access hash, so a DM or button press right after it has the hash
   even when the peer cache was cold.
