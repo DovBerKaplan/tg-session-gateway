@@ -160,14 +160,32 @@ func TestFileRouteServesLocalDiskPath(t *testing.T) {
 		t.Fatalf("register=%d %v", code, body)
 	}
 
-	// absolute path on the shared volume: served straight from disk
-	tmp := filepath.Join(shared, "doc.bin")
-	if err := os.WriteFile(tmp, []byte("DISKBYTES"), 0o600); err != nil {
-		t.Fatal(err)
+	write := func(p, data string) string {
+		t.Helper()
+		if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(data), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return p
 	}
+
+	// absolute path in the bot's own directory: served straight from disk
+	tmp := write(filepath.Join(shared, "740000:disk", "documents", "doc.bin"), "DISKBYTES")
 	code, raw := get(t, ts.URL, "/tgapi/file/bot740000:disk"+tmp, nil)
 	if code != 200 || raw != "DISKBYTES" {
 		t.Fatalf("disk file=%d %q", code, raw)
+	}
+
+	// the server's own files and other bots' files never come from disk
+	for _, p := range []string{
+		write(filepath.Join(shared, "webhooks_db.binlog"), "PRIVATE"),
+		write(filepath.Join(shared, "750000:other", "documents", "doc.bin"), "PRIVATE"),
+	} {
+		if _, raw := get(t, ts.URL, "/tgapi/file/bot740000:disk"+p, nil); strings.Contains(raw, "PRIVATE") {
+			t.Fatalf("%s was served to another bot", p)
+		}
 	}
 
 	// volume-shaped path without the leading slash: recognized as absolute,
@@ -179,36 +197,62 @@ func TestFileRouteServesLocalDiskPath(t *testing.T) {
 }
 
 func TestOpenLocalFile(t *testing.T) {
+	const token = "1:own"
 	base := t.TempDir()
 	shared := filepath.Join(base, "shared")
-	if err := os.MkdirAll(filepath.Join(shared, "documents"), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	other := filepath.Join(base, "other.bin")
-	doc := filepath.Join(shared, "documents", "a.bin")
-	for _, p := range []string{other, doc} {
+	mk := func(parts ...string) string {
+		t.Helper()
+		p := filepath.Join(parts...)
+		if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
+			t.Fatal(err)
+		}
 		if err := os.WriteFile(p, []byte("x"), 0o600); err != nil {
 			t.Fatal(err)
 		}
+		return p
 	}
-	link := filepath.Join(shared, "link.bin")
-	if err := os.Symlink(other, link); err != nil {
-		t.Skip("symlinks unavailable")
+	outside := mk(base, "other.bin")
+	doc := mk(shared, token, "documents", "a.bin")
+	testDC := mk(shared, token+":T", "documents", "a.bin")
+	tilde := mk(shared, "1~own", "documents", "a.bin")
+	foreign := mk(shared, "2:other", "documents", "a.bin")
+	longer := mk(shared, token+"er", "documents", "a.bin")
+	server := mk(shared, "webhooks_db.binlog")
+	links := map[string]string{
+		filepath.Join(shared, token, "out.bin"):     outside,
+		filepath.Join(shared, token, "foreign.bin"): filepath.Join("..", "2:other", "documents", "a.bin"),
+		filepath.Join(shared, "3:link"):             "2:other",
+	}
+	for link, target := range links {
+		if err := os.Symlink(target, link); err != nil {
+			t.Skip("symlinks unavailable")
+		}
 	}
 	for _, c := range []struct {
-		name, dir, path string
-		want            bool
+		name, dir, token, path string
+		want                   bool
 	}{
-		{"file in the shared dir", shared, doc, true},
-		{"leading slash lost in the URL", shared, strings.TrimPrefix(doc, "/"), true},
-		{"other directory", shared, other, false},
-		{"path with dots", shared, shared + "/../other.bin", false},
-		{"symlink elsewhere", shared, link, false},
-		{"directory", shared, filepath.Join(shared, "documents"), false},
-		{"relative upstream path", shared, "documents/a.bin", false},
-		{"disabled", "", doc, false},
+		{"own file", shared, token, doc, true},
+		{"leading slash lost in the URL", shared, token, strings.TrimPrefix(doc, "/"), true},
+		{"own file on the test DC", shared, token, testDC, true},
+		{"own file, no colon in names", shared, token, tilde, true},
+		{"another bot's file", shared, token, foreign, false},
+		{"token that starts with ours", shared, token, longer, false},
+		{"another bot's file through dots", shared, token, filepath.Join(shared, token) + "/../2:other/documents/a.bin", false},
+		{"another bot's file through a symlink", shared, token, filepath.Join(shared, token, "foreign.bin"), false},
+		{"own directory is a symlink", shared, "3:link", filepath.Join(shared, "3:link", "documents", "a.bin"), false},
+		{"the server's own file", shared, token, server, false},
+		{"outside the volume", shared, token, outside, false},
+		{"outside through dots", shared, token, shared + "/../other.bin", false},
+		{"outside through a symlink", shared, token, filepath.Join(shared, token, "out.bin"), false},
+		{"token made of dots", shared, "..", shared + "/../other.bin", false},
+		{"directory", shared, token, filepath.Join(shared, token, "documents"), false},
+		{"own directory itself", shared, token, filepath.Join(shared, token), false},
+		{"relative upstream path", shared, token, "documents/a.bin", false},
+		{"no token", shared, "", doc, false},
+		{"disabled", "", token, doc, false},
 	} {
-		f, _, ok := openLocalFile(c.dir, c.path)
+		f, _, ok := openLocalFile(c.dir, c.token, c.path)
 		if ok {
 			_ = f.Close()
 		}
