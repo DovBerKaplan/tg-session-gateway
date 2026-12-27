@@ -145,6 +145,8 @@ func TestFileRouteServesLocalDiskPath(t *testing.T) {
 	fake := newFakeTelegram(nil)
 	cfg := testCfg(t.TempDir())
 	cfg.UpstreamKind = "local"
+	shared := t.TempDir()
+	cfg.LocalFilesDir = shared
 	app, err := NewApp(cfg, fake)
 	if err != nil {
 		t.Fatal(err)
@@ -159,7 +161,7 @@ func TestFileRouteServesLocalDiskPath(t *testing.T) {
 	}
 
 	// absolute path on the shared volume: served straight from disk
-	tmp := filepath.Join(t.TempDir(), "doc.bin")
+	tmp := filepath.Join(shared, "doc.bin")
 	if err := os.WriteFile(tmp, []byte("DISKBYTES"), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -173,5 +175,45 @@ func TestFileRouteServesLocalDiskPath(t *testing.T) {
 	code, _ = get(t, ts.URL, "/tgapi/file/bot740000:disk/var/lib/telegram-bot-api/files/none.bin", nil)
 	if code != 200 {
 		t.Fatalf("abs-shaped fallthrough=%d want upstream status", code)
+	}
+}
+
+func TestOpenLocalFile(t *testing.T) {
+	base := t.TempDir()
+	shared := filepath.Join(base, "shared")
+	if err := os.MkdirAll(filepath.Join(shared, "documents"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	other := filepath.Join(base, "other.bin")
+	doc := filepath.Join(shared, "documents", "a.bin")
+	for _, p := range []string{other, doc} {
+		if err := os.WriteFile(p, []byte("x"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	link := filepath.Join(shared, "link.bin")
+	if err := os.Symlink(other, link); err != nil {
+		t.Skip("symlinks unavailable")
+	}
+	for _, c := range []struct {
+		name, dir, path string
+		want            bool
+	}{
+		{"file in the shared dir", shared, doc, true},
+		{"leading slash lost in the URL", shared, strings.TrimPrefix(doc, "/"), true},
+		{"other directory", shared, other, false},
+		{"path with dots", shared, shared + "/../other.bin", false},
+		{"symlink elsewhere", shared, link, false},
+		{"directory", shared, filepath.Join(shared, "documents"), false},
+		{"relative upstream path", shared, "documents/a.bin", false},
+		{"disabled", "", doc, false},
+	} {
+		f, _, ok := openLocalFile(c.dir, c.path)
+		if ok {
+			_ = f.Close()
+		}
+		if ok != c.want {
+			t.Errorf("%s: served=%v want %v", c.name, ok, c.want)
+		}
 	}
 }
