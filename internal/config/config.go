@@ -169,6 +169,10 @@ type BotAPI struct {
 	// PathPrefix is the consumer Bot API path prefix (default "/tgapi").
 	// Empty or "none" mounts bare /bot<TOKEN>/… and /file/bot… routes.
 	PathPrefix string
+	// LocalFilesDir (GW_LOCAL_FILES_DIR) is the directory shared with a
+	// local Bot API upstream. /file/ serves absolute file_path values from
+	// disk only when they live under it. Empty = always ask the upstream.
+	LocalFilesDir string
 	// MaxMultipartMB caps multipart uploads (cloud default 64; local 2048).
 	MaxMultipartMB int
 	// UpstreamTimeoutS is the HTTP client timeout for upstream calls.
@@ -263,6 +267,7 @@ func BotAPIFromEnv() BotAPI {
 		UpstreamCAFile:     envStr("GW_UPSTREAM_CA_FILE", ""),
 		EnvDetect:          envStr("GW_ENV_DETECT", "off"),
 		PathPrefix:         NormalizePathPrefix(envStr("GW_PATH_PREFIX", "")),
+		LocalFilesDir:      envStr("GW_LOCAL_FILES_DIR", "/var/lib/telegram-bot-api"),
 		MaxMultipartMB:     maxMB,
 		UpstreamTimeoutS:   timeoutS,
 		AdminSecret:        envStr("GW_ADMIN_SECRET", ""),

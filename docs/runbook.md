@@ -311,6 +311,7 @@ explicit):
 | Companion URL | `GW_UPSTREAM_FALLBACK` |
 | Failover policy | `GW_UPSTREAM_FAILOVER=off` \| `auto` \| `prefer_local` |
 | Treat as local (multipart/time presets) | `GW_UPSTREAM_KIND=cloud` \| `local` \| `auto` |
+| Local Bot API volume (files served from disk) | `GW_LOCAL_FILES_DIR` (default `/var/lib/telegram-bot-api`) |
 | Extra trust anchors | `GW_UPSTREAM_CA_FILE` |
 | Upstream HTTP timeout | `GW_UPSTREAM_TIMEOUT_S` |
 | Large uploads | `GW_MAX_MULTIPART_MB` |
