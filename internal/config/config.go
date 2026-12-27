@@ -171,7 +171,8 @@ type BotAPI struct {
 	PathPrefix string
 	// LocalFilesDir (GW_LOCAL_FILES_DIR) is the directory shared with a
 	// local Bot API upstream. /file/ serves absolute file_path values from
-	// disk only when they live under it. Empty = always ask the upstream.
+	// disk only when they live in the calling bot's own directory there.
+	// Empty = always ask the upstream.
 	LocalFilesDir string
 	// MaxMultipartMB caps multipart uploads (cloud default 64; local 2048).
 	MaxMultipartMB int
