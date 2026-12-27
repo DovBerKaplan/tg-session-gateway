@@ -362,7 +362,7 @@ func (a *App) handleFileRoute(w http.ResponseWriter, r *http.Request) {
 
 	// Local companion + shared volume: serve its files directly.
 	if a.Cfg.EffectiveKind() == "local" {
-		if f, size, ok := openLocalFile(a.Cfg.LocalFilesDir, path); ok {
+		if f, size, ok := openLocalFile(a.Cfg.LocalFilesDir, token, path); ok {
 			defer func() { _ = f.Close() }()
 			w.Header().Set("Content-Type", "application/octet-stream")
 			w.Header().Set("Content-Length", strconv.FormatInt(size, 10))
@@ -407,22 +407,37 @@ func (a *App) handleFileRoute(w http.ResponseWriter, r *http.Request) {
 }
 
 // openLocalFile opens an absolute file_path (its leading slash may be lost in
-// the URL) from the volume shared with the local Bot API server. Anything
-// outside dir, including through ".." or a symlink, is reported as not local.
-func openLocalFile(dir, path string) (*os.File, int64, bool) {
-	if dir == "" {
+// the URL) from the volume shared with the local Bot API server. That server
+// keeps each bot's files in a directory named after its token, so only the
+// caller's own directory is readable. Anything else, including through ".." or
+// a symlink, is reported as not local.
+func openLocalFile(dir, token, path string) (*os.File, int64, bool) {
+	if dir == "" || token == "" {
 		return nil, 0, false
 	}
 	rel, err := filepath.Rel(dir, filepath.Clean("/"+path))
 	if err != nil || !filepath.IsLocal(rel) {
 		return nil, 0, false
 	}
-	root, err := os.OpenRoot(dir)
+	botDir, name, ok := strings.Cut(rel, string(filepath.Separator))
+	if !ok || !isBotDir(botDir, token) {
+		return nil, 0, false
+	}
+	shared, err := os.OpenRoot(dir)
+	if err != nil {
+		return nil, 0, false
+	}
+	defer func() { _ = shared.Close() }()
+	// A bot directory that is itself a symlink could lead to another bot's.
+	if st, err := shared.Lstat(botDir); err != nil || !st.IsDir() {
+		return nil, 0, false
+	}
+	root, err := shared.OpenRoot(botDir)
 	if err != nil {
 		return nil, 0, false
 	}
 	defer func() { _ = root.Close() }()
-	f, err := root.Open(rel)
+	f, err := root.Open(name)
 	if err != nil {
 		return nil, 0, false
 	}
@@ -432,6 +447,18 @@ func openLocalFile(dir, path string) (*os.File, int64, bool) {
 		return nil, 0, false
 	}
 	return f, st.Size(), true
+}
+
+// isBotDir reports whether name is the directory the Bot API server uses for
+// token: the token itself, with ":T" appended on the test DC, and with "~" for
+// ":" where file names cannot contain a colon.
+func isBotDir(name, token string) bool {
+	for _, d := range []string{token, token + ":T"} {
+		if name == d || name == strings.ReplaceAll(d, ":", "~") {
+			return true
+		}
+	}
+	return false
 }
 
 func writeJSON(w http.ResponseWriter, status int, body any) {
