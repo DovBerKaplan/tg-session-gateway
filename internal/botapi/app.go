@@ -15,6 +15,7 @@ import (
 	"net/url"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
@@ -359,22 +360,15 @@ func (a *App) handleFileRoute(w http.ResponseWriter, r *http.Request) {
 	}
 	logConsumer(r, token, "file:"+path)
 
-	// Local companion + shared volume: serve absolute disk paths directly.
-	if a.Cfg.EffectiveKind() == "local" && (strings.HasPrefix(path, "/") || looksAbsFilePath(path)) {
-		disk := path
-		if !strings.HasPrefix(disk, "/") {
-			disk = "/" + disk
-		}
-		if st, err := os.Stat(disk); err == nil && !st.IsDir() {
-			f, err := os.Open(disk)
-			if err == nil {
-				defer func() { _ = f.Close() }()
-				w.Header().Set("Content-Type", "application/octet-stream")
-				w.Header().Set("Content-Length", strconv.FormatInt(st.Size(), 10))
-				w.WriteHeader(200)
-				_, _ = io.Copy(w, f)
-				return
-			}
+	// Local companion + shared volume: serve its files directly.
+	if a.Cfg.EffectiveKind() == "local" {
+		if f, size, ok := openLocalFile(a.Cfg.LocalFilesDir, path); ok {
+			defer func() { _ = f.Close() }()
+			w.Header().Set("Content-Type", "application/octet-stream")
+			w.Header().Set("Content-Length", strconv.FormatInt(size, 10))
+			w.WriteHeader(200)
+			_, _ = io.Copy(w, f)
+			return
 		}
 	}
 
@@ -412,8 +406,32 @@ func (a *App) handleFileRoute(w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write(resp.Body)
 }
 
-func looksAbsFilePath(p string) bool {
-	return strings.Contains(p, "/") && (strings.HasPrefix(p, "var/") || strings.HasPrefix(p, "home/") || strings.HasPrefix(p, "data/") || strings.HasPrefix(p, "tmp/"))
+// openLocalFile opens an absolute file_path (its leading slash may be lost in
+// the URL) from the volume shared with the local Bot API server. Anything
+// outside dir, including through ".." or a symlink, is reported as not local.
+func openLocalFile(dir, path string) (*os.File, int64, bool) {
+	if dir == "" {
+		return nil, 0, false
+	}
+	rel, err := filepath.Rel(dir, filepath.Clean("/"+path))
+	if err != nil || !filepath.IsLocal(rel) {
+		return nil, 0, false
+	}
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return nil, 0, false
+	}
+	defer func() { _ = root.Close() }()
+	f, err := root.Open(rel)
+	if err != nil {
+		return nil, 0, false
+	}
+	st, err := f.Stat()
+	if err != nil || !st.Mode().IsRegular() {
+		_ = f.Close()
+		return nil, 0, false
+	}
+	return f, st.Size(), true
 }
 
 func writeJSON(w http.ResponseWriter, status int, body any) {

@@ -38,6 +38,10 @@ adherence to [Semantic Versioning](https://semver.org/).
   non-UTF-8 data), `requires_password`, and `callback_game`.
 
 ### Changed
+- **Bot API plane — `GW_LOCAL_FILES_DIR`** (default
+  `/var/lib/telegram-bot-api`): the volume shared with a local Bot API
+  server, which `/file/` reads downloads from. The default is the path
+  Compose and Helm mount; set it if the volume is mounted elsewhere.
 - `resolve_username` fills the peer cache with the resolved user's
   access hash, so a DM or button press right after it has the hash
   even when the peer cache was cold.
