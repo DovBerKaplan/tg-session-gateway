@@ -6,7 +6,26 @@ adherence to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.2.0-rc.3] — 2026-12-27
+
+Release candidate; `latest` stays on 0.1.1. If you run 0.2.0-rc.1 or
+rc.2 with a local Bot API server, upgrade: see `GW_LOCAL_FILES_DIR`
+under Changed.
+
 ### Added
+- **Bot API plane — local Bot API companion**: failover between the
+  cloud and a local Bot API server (`GW_UPSTREAM_FALLBACK`,
+  `GW_UPSTREAM_FAILOVER`, `GW_UPSTREAM_KIND`, `GW_ENV_DETECT`), off by
+  default. The chart can run the server itself (`localBotApi.mode`).
+- **MTProto plane — user sessions**: stepwise phone/code/2FA login,
+  Telethon and gotd session import, dead-account markers, and re-login
+  that revives a quarantined session.
+- **MTProto plane — per-client tokens**: method allowlists, session
+  scope and revocation.
+- **MTProto plane — scanner surface**: 15 facade methods for history,
+  dialogs, participants and channel admin, with priority lanes, a
+  shared peer cache, file-reference refresh and update-stream reader
+  groups.
 - **MTProto plane — storage-message media with a Bot API file id**:
   `POST /v1/sessions/{alias}/messages/get` (`get_media`: `chat_id` +
   `message_ids` ≤100 → one descriptor per id: `kind`
@@ -47,6 +66,20 @@ adherence to [Semantic Versioning](https://semver.org/).
 - `resolve_username` fills the peer cache with the resolved user's
   access hash, so a DM or button press right after it has the hash
   even when the peer cache was cold.
+- The chart version now follows the gateway version (0.1.2 → 0.2.0-rc.3).
+
+### Fixed
+- MTProto plane: a stuck ping no longer strands the supervisor,
+  `send_message` accepts `channel_id` and the older chat/username
+  references, and session column updates bind their values in a fixed
+  order.
+- Release candidates are published as prereleases; rc.1 and rc.2 stayed
+  drafts and their images were not signed.
+
+### Security
+- Go toolchain 1.26.12 and `golang.org/x/net` 0.64.0 (HTTP fixes in the
+  standard library).
+- CI jobs run with a read-only repository token.
 
 ## [0.1.1] — 2026-11-10
 
